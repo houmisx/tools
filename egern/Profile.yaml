@@ -40,6 +40,9 @@ dns:
       - https://223.5.5.5/dns-query
       - https://1.12.12.12/dns-query
   forward:
+    - domain_regex:
+        match: "^[^.]+$"
+        value: system
     - domain_wildcard:
         match: "*"
         value: domestic
@@ -58,31 +61,44 @@ policy_groups:
       update_interval: 86400
 
 rules:
-  # 1. 局域网与私有地址直连（不触发 DNS）
+  # 1. 国内 DoH 上游直连（避免 DNS 流量绕行）
+  - ip_cidr:
+      match: 223.5.5.5/32
+      policy: DIRECT
+      no_resolve: true
+  - ip_cidr:
+      match: 1.12.12.12/32
+      policy: DIRECT
+      no_resolve: true
+
+  # 2. 局域网短名与私有地址直连（不触发 DNS）
+  - domain_regex:
+      match: "^[^.]+$"
+      policy: DIRECT
   - rule_set:
       match: https://testingcf.jsdelivr.net/gh/Repcz/EgernRules@X/Rules/Lan/Lan.yaml
       policy: DIRECT
       update_interval: 86400
 
-  # 2. Apple 服务直连
+  # 3. Apple 服务直连
   - rule_set:
       match: https://testingcf.jsdelivr.net/gh/Repcz/EgernRules@X/Rules/Apple/Apple_All_No_Resolve.yaml
       policy: DIRECT
       update_interval: 86400
 
-  # 3. 常见国内域名直连（放境外前，避免重叠域名发给 Xray 被拦截）
+  # 4. 常见国内域名直连（排在境外前，避免重叠域名发给 Xray 被拦截）
   - rule_set:
       match: https://testingcf.jsdelivr.net/gh/Repcz/EgernRules@X/Rules/China/China_All_No_Resolve.yaml
       policy: DIRECT
       update_interval: 86400
 
-  # 4. 常见境外域名直接走代理
+  # 5. 常见境外域名走代理
   - rule_set:
       match: https://testingcf.jsdelivr.net/gh/Repcz/EgernRules@X/Rules/Global/Global_All_No_Resolve.yaml
       policy: PROXY
       update_interval: 86400
 
-  # 5. 未收录域名按 IP 兜底直连（不加 no_resolve，配合 Loyalsoldier GeoIP 库精准拦住小众国内站）
+  # 6. 未收录域名按 IP 兜底直连（不加 no_resolve，配合 Loyalsoldier GeoIP 库兜住国内小众站）
   - geoip:
       match: CN
       policy: DIRECT
@@ -96,6 +112,6 @@ rules:
       match: 192.168.0.0/16
       policy: DIRECT
 
-  # 6. 漏网之鱼默认代理
+  # 7. 漏网之鱼默认代理
   - default:
       policy: PROXY
