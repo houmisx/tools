@@ -4,7 +4,6 @@ vif_only: true
 block_quic: true
 close_connections_on_policy_change: true
 
-geoip_db_url: https://testingcf.jsdelivr.net/gh/Loyalsoldier/geoip@release/Country-without-asn.mmdb
 proxy_latency_test_url: http://1.1.1.1/generate_204
 direct_latency_test_url: http://wifi.vivo.com.cn/generate_204
 
@@ -18,17 +17,28 @@ bypass_tunnel_proxy:
   - "192.168.0.0/16"
 
 real_ip_domains:
+  - lan
   - "*.lan"
+  - local
   - "*.local"
-  - "*.push.apple.com"
-  - "*.ntp.org.cn"
-  - "time.*.apple.com"
-  - "time.*.com"
+  - localhost.ptlogin2.qq.com
+  - msftconnecttest.com
   - "*.msftconnecttest.com"
+  - msftncsi.com
   - "*.msftncsi.com"
-  - "easy-login.10099.com.cn"
-  - "stun.l.google.com"
+  - "time.*.com"
+  - "time.*.gov"
+  - "time.*.apple.com"
+  - "ntp.*.com"
+  - ntp.org.cn
+  - "*.ntp.org.cn"
+  - push.apple.com
+  - "*.push.apple.com"
+  - easy-login.10099.com.cn
+  - "stun.*.*"
   - "*.stun.*.*"
+  - "stun.*.*.*"
+  - "*.stun.*.*.*"
 
 dns:
   bootstrap:
@@ -42,6 +52,15 @@ dns:
   forward:
     - domain_regex:
         match: "^[^.]+$"
+        value: system
+    - domain_suffix:
+        match: lan
+        value: system
+    - domain_suffix:
+        match: local
+        value: system
+    - domain_suffix:
+        match: home.arpa
         value: system
     - domain_wildcard:
         match: "*"
@@ -61,57 +80,88 @@ policy_groups:
       update_interval: 86400
 
 rules:
-  # 1. 国内 DoH 上游直连（避免 DNS 流量绕行）
+  # 1. 国内 DoH 上游显式直连
   - ip_cidr:
+      name: 阿里 DoH
       match: 223.5.5.5/32
       policy: DIRECT
       no_resolve: true
   - ip_cidr:
+      name: 腾讯 DoH
       match: 1.12.12.12/32
       policy: DIRECT
       no_resolve: true
 
-  # 2. 局域网短名与私有地址直连（不触发 DNS）
-  - domain_regex:
-      match: "^[^.]+$"
+  # 2. 本地域名与局域网短名直连
+  - or:
+      name: 本地域名
+      match:
+        - domain_regex: { match: "^[^.]+$" }
+        - domain_suffix: { match: lan }
+        - domain_suffix: { match: local }
+        - domain_suffix: { match: home.arpa }
+        - domain_suffix: { match: localhost }
+        - domain_suffix: { match: localdomain }
+        - domain_suffix: { match: internal }
+        - domain_suffix: { match: localhost.ptlogin2.qq.com }
       policy: DIRECT
+
+  # 3. 已知内网 IP 直连（不触发 DNS 解析）
+  - or:
+      name: 已知内网 IP
+      match:
+        - ip_cidr: { match: 10.0.0.0/8, no_resolve: true }
+        - ip_cidr: { match: 100.64.0.0/10, no_resolve: true }
+        - ip_cidr: { match: 127.0.0.0/8, no_resolve: true }
+        - ip_cidr: { match: 169.254.0.0/16, no_resolve: true }
+        - ip_cidr: { match: 172.16.0.0/12, no_resolve: true }
+        - ip_cidr: { match: 192.168.0.0/16, no_resolve: true }
+        - ip_cidr: { match: 224.0.0.0/4, no_resolve: true }
+        - ip_cidr6: { match: "::1/128", no_resolve: true }
+        - ip_cidr6: { match: "fc00::/7", no_resolve: true }
+        - ip_cidr6: { match: "fe80::/10", no_resolve: true }
+        - ip_cidr6: { match: "ff00::/8", no_resolve: true }
+      policy: DIRECT
+
+  # 4. 域名分流（全部经 jsDelivr 加速，实测 HTTP 200）
   - rule_set:
-      match: https://testingcf.jsdelivr.net/gh/Repcz/EgernRules@X/Rules/Lan/Lan.yaml
+      name: 苹果中国
+      match: https://testingcf.jsdelivr.net/gh/Repcz/Tool@X/Egern/Rules/AppleCN.yaml
       policy: DIRECT
       update_interval: 86400
-
-  # 3. Apple 服务直连
   - rule_set:
-      match: https://testingcf.jsdelivr.net/gh/Repcz/EgernRules@X/Rules/Apple/Apple_All_No_Resolve.yaml
+      name: 国内域名
+      match: https://testingcf.jsdelivr.net/gh/Repcz/Tool@X/Egern/Rules/ChinaDomain.yaml
       policy: DIRECT
       update_interval: 86400
-
-  # 4. 常见国内域名直连（排在境外前，避免重叠域名发给 Xray 被拦截）
   - rule_set:
-      match: https://testingcf.jsdelivr.net/gh/Repcz/EgernRules@X/Rules/China/China_All_No_Resolve.yaml
-      policy: DIRECT
-      update_interval: 86400
-
-  # 5. 常见境外域名走代理
-  - rule_set:
+      name: 代理域名
       match: https://testingcf.jsdelivr.net/gh/Repcz/EgernRules@X/Rules/Global/Global_All_No_Resolve.yaml
       policy: PROXY
       update_interval: 86400
 
-  # 6. 未收录域名按 IP 兜底直连（不加 no_resolve，配合 Loyalsoldier GeoIP 库兜住国内小众站）
-  - geoip:
-      match: CN
+  # 5. 未收录域名解析 IP 兜底（免下 mmdb，精准防止国内小众站/内网落入代理被 Xray 拦截）
+  - rule_set:
+      name: 中国大陆 IP
+      match: https://testingcf.jsdelivr.net/gh/Repcz/Tool@X/Egern/Rules/ChinaIP.yaml
       policy: DIRECT
-  - ip_cidr:
-      match: 10.0.0.0/8
-      policy: DIRECT
-  - ip_cidr:
-      match: 172.16.0.0/12
-      policy: DIRECT
-  - ip_cidr:
-      match: 192.168.0.0/16
+      update_interval: 86400
+  - or:
+      name: 解析后命中内网 IP
+      match:
+        - ip_cidr: { match: 10.0.0.0/8 }
+        - ip_cidr: { match: 100.64.0.0/10 }
+        - ip_cidr: { match: 127.0.0.0/8 }
+        - ip_cidr: { match: 169.254.0.0/16 }
+        - ip_cidr: { match: 172.16.0.0/12 }
+        - ip_cidr: { match: 192.168.0.0/16 }
+        - ip_cidr: { match: 224.0.0.0/4 }
+        - ip_cidr6: { match: "::1/128" }
+        - ip_cidr6: { match: "fc00::/7" }
+        - ip_cidr6: { match: "fe80::/10" }
+        - ip_cidr6: { match: "ff00::/8" }
       policy: DIRECT
 
-  # 7. 漏网之鱼默认代理
+  # 6. 漏网之鱼默认代理
   - default:
       policy: PROXY
