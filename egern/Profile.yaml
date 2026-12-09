@@ -1,0 +1,101 @@
+ipv6: false
+allow_external_connections: false
+vif_only: true
+block_quic: true
+close_connections_on_policy_change: true
+
+geoip_db_url: https://testingcf.jsdelivr.net/gh/Loyalsoldier/geoip@release/Country-without-asn.mmdb
+proxy_latency_test_url: http://1.1.1.1/generate_204
+direct_latency_test_url: http://wifi.vivo.com.cn/generate_204
+
+hijack_dns:
+  - "*"
+
+bypass_tunnel_proxy:
+  - "*.local"
+  - "10.0.0.0/8"
+  - "172.16.0.0/12"
+  - "192.168.0.0/16"
+
+real_ip_domains:
+  - "*.lan"
+  - "*.local"
+  - "*.push.apple.com"
+  - "*.ntp.org.cn"
+  - "time.*.apple.com"
+  - "time.*.com"
+  - "*.msftconnecttest.com"
+  - "*.msftncsi.com"
+  - "easy-login.10099.com.cn"
+  - "stun.l.google.com"
+  - "*.stun.*.*"
+
+dns:
+  bootstrap:
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+  upstreams:
+    domestic:
+      - https://223.5.5.5/dns-query
+      - https://1.12.12.12/dns-query
+  forward:
+    - domain_wildcard:
+        match: "*"
+        value: domestic
+  proxy_nameservers:
+    - https://223.5.5.5/dns-query
+    - https://1.12.12.12/dns-query
+
+default_proxy_group: PROXY
+
+policy_groups:
+  - select:
+      name: PROXY
+      icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/mini/Proxy.png
+      urls:
+        - "把你的 Remnawave 订阅链接填在这里"
+      update_interval: 86400
+
+rules:
+  # 1. 局域网与私有地址直连（不触发 DNS）
+  - rule_set:
+      match: https://testingcf.jsdelivr.net/gh/Repcz/EgernRules@X/Rules/Lan/Lan.yaml
+      policy: DIRECT
+      update_interval: 86400
+
+  # 2. Apple 服务直连
+  - rule_set:
+      match: https://testingcf.jsdelivr.net/gh/Repcz/EgernRules@X/Rules/Apple/Apple_All_No_Resolve.yaml
+      policy: DIRECT
+      update_interval: 86400
+
+  # 3. 常见国内域名直连（放境外前，避免重叠域名发给 Xray 被拦截）
+  - rule_set:
+      match: https://testingcf.jsdelivr.net/gh/Repcz/EgernRules@X/Rules/China/China_All_No_Resolve.yaml
+      policy: DIRECT
+      update_interval: 86400
+
+  # 4. 常见境外域名直接走代理
+  - rule_set:
+      match: https://testingcf.jsdelivr.net/gh/Repcz/EgernRules@X/Rules/Global/Global_All_No_Resolve.yaml
+      policy: PROXY
+      update_interval: 86400
+
+  # 5. 未收录域名按 IP 兜底直连（不加 no_resolve，配合 Loyalsoldier GeoIP 库精准拦住小众国内站）
+  - geoip:
+      match: CN
+      policy: DIRECT
+  - ip_cidr:
+      match: 10.0.0.0/8
+      policy: DIRECT
+  - ip_cidr:
+      match: 172.16.0.0/12
+      policy: DIRECT
+  - ip_cidr:
+      match: 192.168.0.0/16
+      policy: DIRECT
+
+  # 6. 漏网之鱼默认代理
+  - default:
+      policy: PROXY
