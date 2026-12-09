@@ -1,7 +1,7 @@
 ipv6: false
 allow_external_connections: false
 vif_only: true
-block_quic: true
+# 不设全局 block_quic：Egern 默认对 TCP 类代理阻断 QUIC，对直连和 UDP 类协议放行
 close_connections_on_policy_change: true
 
 proxy_latency_test_url: http://1.1.1.1/generate_204
@@ -123,27 +123,27 @@ rules:
         - ip_cidr6: { match: "ff00::/8", no_resolve: true }
       policy: DIRECT
 
-  # 4. 域名分流（全部经 jsDelivr 加速，实测 HTTP 200）
+  # 4. 域名分流（QuixoticHeart/rule-set，经 jsDelivr 加速，实测 HTTP 200）
   - rule_set:
       name: 苹果中国
-      match: https://testingcf.jsdelivr.net/gh/Repcz/Tool@X/Egern/Rules/AppleCN.yaml
+      match: https://testingcf.jsdelivr.net/gh/QuixoticHeart/rule-set@ruleset/egern/apple-cn.yaml
       policy: DIRECT
       update_interval: 86400
   - rule_set:
       name: 国内域名
-      match: https://testingcf.jsdelivr.net/gh/Repcz/Tool@X/Egern/Rules/ChinaDomain.yaml
+      match: https://testingcf.jsdelivr.net/gh/QuixoticHeart/rule-set@ruleset/egern/cn.yaml
       policy: DIRECT
       update_interval: 86400
   - rule_set:
       name: 代理域名
-      match: https://testingcf.jsdelivr.net/gh/Repcz/EgernRules@X/Rules/Global/Global_All_No_Resolve.yaml
+      match: https://testingcf.jsdelivr.net/gh/QuixoticHeart/rule-set@ruleset/egern/proxy.yaml
       policy: PROXY
       update_interval: 86400
 
-  # 5. 未收录域名解析 IP 兜底（免下 mmdb，精准防止国内小众站/内网落入代理被 Xray 拦截）
+  # 5. 未收录域名解析 IP 兜底（使用 cncidr-resolve 触发解析，防止国内小众站/内网落入代理被 Xray 拦截）
   - rule_set:
       name: 中国大陆 IP
-      match: https://testingcf.jsdelivr.net/gh/Repcz/Tool@X/Egern/Rules/ChinaIP.yaml
+      match: https://testingcf.jsdelivr.net/gh/QuixoticHeart/rule-set@ruleset/egern/cncidr-resolve.yaml
       policy: DIRECT
       update_interval: 86400
   - or:
